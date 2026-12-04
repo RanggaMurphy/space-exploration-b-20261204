@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRAL DRIFT — Survey the Veyr Sector</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #02040c; height: 100%; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #d7ecff; }
+  #game-wrap { position: relative; width: 1280px; height: 800px; margin: 0 auto; overflow: hidden; background: #04081a; }
+  canvas#game { display: block; width: 1280px; height: 800px; }
+  .hidden { display: none !important; }
+
+  /* Top-left: resources and gauges. */
+  #hud-left { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  .res-row { display: flex; gap: 6px; }
+  .chip { background: rgba(8, 18, 44, 0.85); border: 1px solid #2c4a72; border-radius: 8px; padding: 5px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .chip b { color: #ffc94d; font-variant-numeric: tabular-nums; }
+  .chip .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .bar { width: 250px; background: rgba(8, 18, 44, 0.85); border: 1px solid #2c4a72; border-radius: 8px; padding: 5px 8px; }
+  .bar .bar-track { height: 10px; background: #12203c; border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  .bar .bar-fill { height: 100%; border-radius: 5px; transition: width 0.15s linear; }
+  #fuel-fill { background: linear-gradient(90deg, #ff9a3d, #ffc94d); }
+  #fuel-fill.low { background: linear-gradient(90deg, #ff5d6c, #ff8a5d); }
+  #shield-fill { background: linear-gradient(90deg, #2a9fd8, #54e0ff); }
+  .bar label { font-size: 11px; letter-spacing: 1px; color: #8fb4d8; font-weight: 700; }
+  .bar label span { color: #d7ecff; float: right; font-variant-numeric: tabular-nums; }
+  #survey-fill { background: linear-gradient(90deg, #3fae5a, #7dff9a); }
+
+  /* Top-center: sol clock and flare warning. */
+  #hud-center { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 5; }
+  #sol-text { font-size: 14px; font-weight: 700; letter-spacing: 2px; background: rgba(8, 18, 44, 0.85); border: 1px solid #2c4a72; border-radius: 8px; padding: 6px 14px; display: inline-block; }
+  #flare-text { margin-top: 6px; font-size: 13px; font-weight: 700; color: #ff8a5d; text-shadow: 0 0 8px rgba(255, 90, 42, 0.8); min-height: 18px; }
+
+  /* Top-right: minimap and mission tracker. */
+  #hud-right { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 5; }
+  #minimap { border: 1px solid #2c4a72; border-radius: 8px; background: rgba(6, 12, 32, 0.85); }
+  #mission-tracker { width: 250px; background: rgba(8, 18, 44, 0.85); border: 1px solid #2c4a72; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .mt-title { font-size: 11px; letter-spacing: 2px; color: #8fb4d8; font-weight: 700; margin-bottom: 4px; }
+  .mt-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .mt-row b { color: #ffc94d; }
+  .mt-row span { color: #d7ecff; text-align: right; }
+  .mt-empty { color: #8fb4d8; }
+
+  /* Bottom-left: discovery log. */
+  #log-panel { position: absolute; left: 12px; bottom: 12px; width: 430px; max-height: 190px; background: rgba(8, 18, 44, 0.82); border: 1px solid #2c4a72; border-radius: 8px; padding: 8px 10px; z-index: 5; overflow: hidden; }
+  #log-panel .log-title { font-size: 11px; letter-spacing: 2px; color: #8fb4d8; font-weight: 700; margin-bottom: 4px; }
+  #log-list { font-size: 12px; line-height: 1.45; }
+  .log-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-time { color: #8fb4d8; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .log-tag { color: #54e0ff; font-weight: 700; margin-right: 6px; }
+  .log-text { color: #d7ecff; }
+
+  /* Bottom-center: controls hint. */
+  #controls-hint { position: absolute; bottom: 12px; left: 454px; font-size: 12px; color: #8fb4d8; background: rgba(8, 18, 44, 0.82); border: 1px solid #2c4a72; border-radius: 8px; padding: 6px 12px; z-index: 5; white-space: nowrap; }
+  #controls-hint b { color: #d7ecff; }
+
+  /* Bottom-right: action buttons. */
+  #hud-buttons { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
+  .hud-btn { background: rgba(8, 18, 44, 0.9); color: #d7ecff; border: 1px solid #54e0ff; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .hud-btn:hover { background: rgba(20, 40, 80, 0.95); }
+  .hud-btn.scanning { background: #54e0ff; color: #04122a; }
+  #btn-dock { border-color: #ffc94d; color: #ffc94d; }
+  .hud-btn.ghost { border-color: #2c4a72; color: #8fb4d8; font-weight: 600; }
+
+  /* Planet data card. */
+  #planet-card { position: absolute; right: 12px; bottom: 148px; width: 280px; background: rgba(8, 18, 44, 0.92); border: 1px solid #54e0ff; border-radius: 8px; padding: 10px 12px; z-index: 5; font-size: 13px; }
+  #pc-name { font-weight: 700; color: #ffc94d; font-size: 14px; }
+  #pc-hazard { color: #ff8a5d; margin-top: 2px; }
+  #pc-yield { color: #d7ecff; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #pc-status { color: #54e0ff; font-weight: 700; margin-top: 6px; }
+
+  /* Toasts. */
+  #toasts { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; z-index: 8; pointer-events: none; }
+  .toast { background: rgba(8, 18, 44, 0.95); border: 1px solid #ffc94d; color: #ffe9b0; border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: 600; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); transition: opacity 0.4s; }
+  .toast.fade { opacity: 0; }
+
+  /* Campaign banner. */
+  #campaign-banner { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); background: rgba(20, 40, 10, 0.92); border: 2px solid #7dff9a; color: #c8ffd4; border-radius: 10px; padding: 12px 22px; font-size: 16px; font-weight: 700; z-index: 8; text-align: center; }
+
+  /* Full-screen overlays. */
+  .overlay { position: absolute; inset: 0; background: rgba(2, 4, 12, 0.78); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .panel { background: rgba(8, 18, 44, 0.96); border: 1px solid #2c4a72; border-radius: 14px; padding: 28px 34px; max-width: 640px; text-align: center; }
+  .panel h1 { font-size: 44px; letter-spacing: 6px; color: #ffc94d; text-shadow: 0 0 24px rgba(255, 201, 77, 0.5); }
+  .panel h2 { font-size: 15px; letter-spacing: 3px; color: #54e0ff; margin: 6px 0 14px; }
+  .panel p { font-size: 14px; line-height: 1.6; color: #d7ecff; margin-bottom: 10px; }
+  .panel .keys { font-size: 13px; color: #8fb4d8; line-height: 1.9; margin: 12px 0 18px; }
+  .panel .keys b { color: #d7ecff; background: #12203c; border: 1px solid #2c4a72; border-radius: 4px; padding: 1px 7px; }
+  .big-btn { background: #ffc94d; color: #1a1200; border: none; border-radius: 10px; padding: 13px 34px; font-size: 17px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+  .big-btn:hover { background: #ffd97a; }
+  .ghost-btn { background: transparent; color: #8fb4d8; border: 1px solid #2c4a72; border-radius: 10px; padding: 10px 20px; font-size: 14px; cursor: pointer; margin-left: 8px; }
+
+  /* Station panel. */
+  #station-panel .panel { max-width: 780px; width: 780px; max-height: 740px; overflow-y: auto; text-align: left; padding: 16px 26px; }
+  #station-panel h1 { font-size: 26px; letter-spacing: 3px; }
+  #station-panel h3 { font-size: 13px; letter-spacing: 2px; color: #54e0ff; margin: 12px 0 6px; }
+  #upgrade-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #mission-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #upgrade-list .up-row { margin-bottom: 0; }
+  #upgrade-list .up-info { flex: 1; min-width: 0; }
+  .st-head { display: flex; justify-content: space-between; align-items: center; }
+  .st-head span { font-size: 15px; font-weight: 700; color: #ffc94d; }
+  .st-actions { display: flex; gap: 8px; margin: 10px 0; }
+  .st-actions button { flex: 1; background: #12203c; color: #d7ecff; border: 1px solid #54e0ff; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .st-actions button:disabled { opacity: 0.4; cursor: default; }
+  .up-row, .ms-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #0a1730; border: 1px solid #22385e; border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; font-size: 13px; }
+  #station-panel .ms-text { display: none; }
+  #mission-list .ms-row { margin-bottom: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+  #mission-list .ms-row button, #mission-list .ms-done, #mission-list .ms-acc { align-self: flex-end; }
+  .up-info, .ms-info { display: flex; flex-direction: column; gap: 2px; }
+  .up-info b, .ms-info b { color: #ffc94d; }
+  .up-desc, .ms-text { color: #8fb4d8; font-size: 12px; }
+  .ms-goal { color: #d7ecff; font-size: 12px; }
+  .ms-giver { color: #8fb4d8; font-size: 12px; }
+  .up-pips i { display: inline-block; width: 22px; height: 7px; border-radius: 3px; background: #22385e; margin-right: 3px; }
+  .up-pips i.on { background: #54e0ff; }
+  .up-row button, .ms-row button { background: #54e0ff; color: #04122a; border: none; border-radius: 7px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .up-row button:disabled { opacity: 0.4; cursor: default; }
+  .ms-row.done { opacity: 0.6; }
+  .ms-done { color: #7dff9a; font-weight: 700; }
+  .ms-acc { color: #54e0ff; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="hud-left">
+    <div class="res-row">
+      <span class="chip"><span class="dot" style="background:#c9a06a"></span>Ore <b id="res-ore">0</b></span>
+      <span class="chip"><span class="dot" style="background:#7dd8ff"></span>Gas <b id="res-gas">0</b></span>
+      <span class="chip"><span class="dot" style="background:#c07dff"></span>Crystal <b id="res-crystal">0</b></span>
+      <span class="chip"><span class="dot" style="background:#7dff9a"></span>Bio <b id="res-bio">0</b></span>
+    </div>
+    <div class="res-row">
+      <span class="chip">◈ <b id="res-credits">25</b> cr</span>
+      <span class="chip">▦ Cargo <b id="res-cargo">0/60</b></span>
+    </div>
+    <div class="bar"><label>FUEL <span id="fuel-text">FUEL 100/100</span></label><div class="bar-track"><div class="bar-fill" id="fuel-fill" style="width:100%"></div></div></div>
+    <div class="bar"><label>SHIELD <span id="shield-text">SHIELD 50/50</span></label><div class="bar-track"><div class="bar-fill" id="shield-fill" style="width:100%"></div></div></div>
+    <div class="bar"><label>SECTOR SURVEY <span id="survey-text">SURVEY 0% · 0/10 worlds</span></label><div class="bar-track"><div class="bar-fill" id="survey-fill" style="width:0%"></div></div></div>
+  </div>
+
+  <div id="hud-center">
+    <div id="sol-text">SOL 1 · 00:00</div>
+    <div id="flare-text"></div>
+  </div>
+
+  <div id="hud-right">
+    <canvas id="minimap" width="190" height="130"></canvas>
+    <div id="mission-tracker"></div>
+  </div>
+
+  <div id="log-panel">
+    <div class="log-title">DISCOVERY LOG</div>
+    <div id="log-list"></div>
+  </div>
+
+  <div id="controls-hint"><b>W</b> thrust · <b>A/D</b> steer · <b>S</b> brake · <b>Space</b> scan · <b>F</b> survey · <b>E</b> dock · <b>P</b> pause · <b>M</b> sound</div>
+
+  <div id="planet-card" class="hidden">
+    <div id="pc-name"></div>
+    <div id="pc-hazard"></div>
+    <div id="pc-yield"></div>
+    <div id="pc-status"></div>
+  </div>
+
+  <div id="hud-buttons">
+    <button class="hud-btn" id="btn-scan">◎ SCAN</button>
+    <button class="hud-btn hidden" id="btn-dock">⬢ DOCK (E)</button>
+    <button class="hud-btn ghost" id="btn-mute">🔊 Sound on</button>
+    <button class="hud-btn ghost" id="btn-help">? Help</button>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="campaign-banner" class="hidden">★ CAMPAIGN COMPLETE — THE VEYR SECTOR IS CHARTED ★<br><span style="font-size:13px;font-weight:400">Free flight continues. Fly safe, pilot.</span></div>
+
+  <div id="station-panel" class="overlay hidden">
+    <div class="panel">
+      <div class="st-head"><h1>PORT MERIDIAN</h1><span id="station-credits">25 cr</span></div>
+      <div class="st-actions">
+        <button id="btn-refuel">Refuel</button>
+        <button id="btn-sell">Sell all cargo</button>
+        <button id="btn-close-station">Undock ⏎</button>
+      </div>
+      <h3>SHIP UPGRADES</h3>
+      <div id="upgrade-list"></div>
+      <h3>MISSION BOARD</h3>
+      <div id="mission-list"></div>
+    </div>
+  </div>
+
+  <div id="pause-screen" class="overlay hidden">
+    <div class="panel">
+      <h1>PAUSED</h1>
+      <p>The AURORA holds position. The sector waits.</p>
+      <button class="big-btn" id="btn-resume">Resume</button>
+      <button class="ghost-btn" id="btn-restart">Restart run</button>
+    </div>
+  </div>
+
+  <div id="title-screen" class="overlay">
+    <div class="panel">
+      <h1>ASTRAL DRIFT</h1>
+      <h2>SURVEY THE VEYR SECTOR · SHIP AURORA</h2>
+      <p>You are the pilot of the survey vessel <b>AURORA</b>. Ten uncharted worlds circle Port Meridian — lava, ice, jungle, crystal and more. Scan them, survey them, harvest their resources, run missions and upgrade your ship until the whole sector is charted.</p>
+      <p>Fuel burns with every thrust. Plan your routes. Come home rich.</p>
+      <div class="keys">
+        <b>W</b> thrust &nbsp; <b>A</b>/<b>D</b> steer &nbsp; <b>S</b> brake<br>
+        <b>Space</b> scan &nbsp; <b>F</b> survey / mine &nbsp; <b>E</b> dock / interact<br>
+        <b>P</b> pause &nbsp; <b>M</b> sound &nbsp; Mouse: buttons &amp; station panel
+      </div>
+      <button class="big-btn" id="btn-launch">LAUNCH ▸</button>
+    </div>
+  </div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/data.js"></script>
+<script src="src/world.js"></script>
+<script src="src/ship.js"></script>
+<script src="src/particles.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/missions.js"></script>
+<script src="src/render.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
